@@ -46,3 +46,51 @@ class Conversation(Base):
     summary: Mapped[str] = mapped_column(Text, default="")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
+
+class InboxItem(Base):
+    """Memory Inbox: nothing reaches the graph without human approval."""
+    __tablename__ = "inbox_items"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    conversation_id: Mapped[int] = mapped_column(ForeignKey("conversations.id"))
+    kind: Mapped[str] = mapped_column(String(40))  # member_update|follow_up
+    payload: Mapped[dict] = mapped_column(JSON, default=dict)
+    status: Mapped[str] = mapped_column(String(20), default="pending")  # pending|approved|dismissed
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class Edge(Base):
+    """Graph relationship with provenance: click any edge, see why it exists."""
+    __tablename__ = "edges"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    member_a: Mapped[int] = mapped_column(ForeignKey("members.id"), index=True)
+    member_b: Mapped[int] = mapped_column(ForeignKey("members.id"), index=True)
+    weight: Mapped[float] = mapped_column(Float, default=1.0)
+    kind: Mapped[str] = mapped_column(String(40), default="co_mention")  # co_mention|co_attendance|interaction
+    provenance: Mapped[list] = mapped_column(JSON, default=list)  # [{conversation_id, reason}]
+    last_interaction: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class Suggestion(Base):
+    """Evidence-backed intro card. Confidence is computed, never model-invented."""
+    __tablename__ = "suggestions"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    member_a: Mapped[int] = mapped_column(ForeignKey("members.id"))
+    member_b: Mapped[int] = mapped_column(ForeignKey("members.id"))
+    reason: Mapped[str] = mapped_column(Text)
+    confidence_band: Mapped[str] = mapped_column(String(10))  # High|Medium|Low
+    confidence_inputs: Mapped[dict] = mapped_column(JSON, default=dict)
+    evidence: Mapped[list] = mapped_column(JSON, default=list)  # [{conversation_id, excerpt}]
+    status: Mapped[str] = mapped_column(String(20), default="pending")
+    draft_message: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class AuditEvent(Base):
+    """Append-only log of every AI call and state-changing action."""
+    __tablename__ = "audit_events"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    actor: Mapped[str] = mapped_column(String(100), default="operator")
+    action: Mapped[str] = mapped_column(String(100))
+    target: Mapped[str] = mapped_column(String(200), default="")
+    payload: Mapped[dict] = mapped_column(JSON, default=dict)
+    ts: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
