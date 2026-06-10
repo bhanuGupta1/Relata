@@ -81,3 +81,85 @@ export default function GraphPage() {
 
     // soft outer glow
     if (!node.isolated && !dimmed) {
+      const g = ctx.createRadialGradient(node.x, node.y, r * 0.4, node.x, node.y, r * 2.4);
+      g.addColorStop(0, color + "55");
+      g.addColorStop(1, "transparent");
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(node.x, node.y, r * 2.4, 0, 2 * Math.PI); ctx.fill();
+    }
+    // body with subtle 3D shading
+    const body = ctx.createRadialGradient(node.x - r * 0.35, node.y - r * 0.35, r * 0.1, node.x, node.y, r);
+    body.addColorStop(0, "#ffffffcc");
+    body.addColorStop(0.25, color);
+    body.addColorStop(1, color);
+    ctx.beginPath(); ctx.arc(node.x, node.y, r, 0, 2 * Math.PI);
+    ctx.fillStyle = body; ctx.fill();
+
+    // focus ring
+    if (focus && node.id === focus.id) {
+      ctx.beginPath(); ctx.arc(node.x, node.y, r + 3.5, 0, 2 * Math.PI);
+      ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 1.6; ctx.stroke();
+    }
+    // at-risk halo
+    if (node.at_risk) {
+      ctx.beginPath(); ctx.arc(node.x, node.y, r + 2.5, 0, 2 * Math.PI);
+      ctx.setLineDash([3, 2]);
+      ctx.strokeStyle = "#f87171"; ctx.lineWidth = 1.5; ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    // labels: zoomed in, toggled on, focused, or strong connectors
+    const showLabel = labelAll || scale > 1.6 || (focusSet && focusSet.has(node.id)) || node.centrality > 0.14;
+    if (showLabel && !dimmed) {
+      const fs = Math.max(3.2, 11 / scale);
+      ctx.font = `600 ${fs}px system-ui, sans-serif`;
+      const w = ctx.measureText(node.name).width;
+      ctx.fillStyle = "rgba(10,13,18,0.75)";
+      ctx.fillRect(node.x - w / 2 - 3 / scale, node.y + r + 3 / scale, w + 6 / scale, fs * 1.3);
+      ctx.fillStyle = "#dde4ee"; ctx.textAlign = "center"; ctx.textBaseline = "top";
+      ctx.fillText(node.name, node.x, node.y + r + 4.5 / scale);
+    }
+    ctx.globalAlpha = 1;
+  }, [focus, focusSet, labelAll]);
+
+  if (!data) return <p className="sub">Loading graph…</p>;
+  if (data.error) return (
+    <div className="empty"><b>API unreachable.</b><br />Start the backend: <code>cd backend && uvicorn app.main:app --reload</code><br /><span className="warn">{data.error}</span></div>
+  );
+
+  return (
+    <>
+      <h1>Relationship Graph</h1>
+      <p className="sub">The network a great connector keeps in their head — made durable, shareable, and queryable.</p>
+      <Explain title="What am I looking at, and why does it matter?">
+        <p><b>Every node is a member; every edge is a real relationship</b> inferred from conversations you captured — co-mentions in notes, shared event tables, logged interactions. Nothing here was typed into a CRM; it grew out of two-minute voice notes.</p>
+        <p><b>What you can do:</b> hover anyone to light up their world. Search to fly to a member. Spot <b>connectors</b> (big glowing nodes), <b>clusters</b> (colors), <b>isolated members</b> (gray) who need a deliberate introduction, and <b>at-risk members</b> (dashed red halo) before they quietly lapse. Click any edge to see exactly which conversation created it.</p>
+        <p><b>Why it's useful:</b> a community's value is who-should-meet-whom. This makes that visible at a glance instead of trapped in one person's memory.</p>
+      </Explain>
+      <div className="row" style={{ marginBottom: 14 }}>
+        <div className="card stat"><b>{data.stats.members}</b><span>members mapped</span></div>
+        <div className="card stat"><b>{data.stats.edges}</b><span>relationships inferred</span></div>
+        <div className="card stat"><b>{data.stats.communities}</b><span>clusters detected</span></div>
+        <div className="card stat"><b>{data.stats.isolated}</b><span>isolated — need an intro</span></div>
+      </div>
+
+      <div className="graph-toolbar">
+        <div className="search-wrap">
+          <input value={query} onChange={(e) => setQuery(e.target.value)}
+            placeholder="🔍 Find a member, company, or topic…" />
+          {matches.length > 0 && (
+            <div className="search-results">
+              {matches.map((m: any) => (
+                <div key={m.id} className="search-item" onClick={() => flyTo(m)}>
+                  <b>{m.name}</b> <span>{m.company}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+        <label className="toggle">
+          <input type="checkbox" checked={labelAll} onChange={(e) => setLabelAll(e.target.checked)} />
+          <span>Show all names</span>
+        </label>
+        <button className="ghost" onClick={() => { setSel(null); setSelEdge(null); fgRef.current?.zoomToFit(600, 50); }}>
+          ⤢ Fit view
+        </button>
