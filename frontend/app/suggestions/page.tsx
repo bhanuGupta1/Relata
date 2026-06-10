@@ -45,3 +45,50 @@ export default function SuggestionsPage() {
       </Explain>
       {error && <p className="warn">{error}</p>}
       {pending.length === 0 && (
+        <div className="empty"><b>No pending suggestions.</b><br />Hit <b>Generate suggestions</b> to scan the graph for high-value introductions backed by evidence.</div>
+      )}
+      {pending.map((c) => <Card key={c.id} c={c} act={act} />)}
+      {decided.length > 0 && <h1 style={{ fontSize: 17, marginTop: 28 }}>Decided</h1>}
+      {decided.map((c) => <Card key={c.id} c={c} />)}
+    </>
+  );
+}
+
+function Card({ c, act }: { c: any; act?: (id: number, a: "approve" | "dismiss") => void }) {
+  const [open, setOpen] = useState(false);
+  const ci = c.confidence_inputs || {};
+  const pct = Math.round(Math.min(1, ci.composite ?? 0) * 100);
+  return (
+    <div className="card hover">
+      <p style={{ marginTop: 0, fontSize: 15.5 }}>
+        <b>{c.member_a.name}</b> <span style={{ color: "var(--accent)" }}>↔</span> <b>{c.member_b.name}</b>{" "}
+        <span className={`badge ${c.confidence_band}`}>{c.confidence_band} confidence</span>{" "}
+        {c.status !== "pending" && <span className="badge kind">{c.status}</span>}
+      </p>
+      <p className="kv">{c.reason}</p>
+      <div className="meter"><div style={{ width: `${pct}%`, background: BAND_COLOR[c.confidence_band] }} /></div>
+      <p className="kv" style={{ fontSize: 12.5 }}>
+        composite {ci.composite} — {ci.corroboration} corroborating note{ci.corroboration === 1 ? "" : "s"} ·
+        topic overlap {ci.topic_overlap} · freshness {ci.freshness} · existing tie {ci.existing_tie}
+      </p>
+      {c.low_confidence_warning && <p className="warn">⚠ Weak signal — review the evidence carefully. No draft is pre-generated for Low confidence.</p>}
+      <a className="kv" style={{ color: "var(--accent2)", cursor: "pointer" }} onClick={() => setOpen(!open)}>
+        {open ? "▾ Hide" : "▸ Show"} the evidence ({(c.evidence || []).length} source note{(c.evidence || []).length === 1 ? "" : "s"})
+      </a>
+      {open && (c.evidence || []).map((e: any, i: number) => (
+        <div className="evidence" key={i}>
+          <b>note #{e.conversation_id}</b> ({e.date?.slice(0, 10)}) — “{e.excerpt}…” <i>matched: {(e.matched || []).join(", ")}</i>
+        </div>
+      ))}
+      {c.draft_message && (
+        <div className="draft"><b style={{ color: "var(--accent)" }}>✉ Draft intro — you send it as yourself:</b>{"\n"}{c.draft_message}</div>
+      )}
+      {c.status === "pending" && act && (
+        <div style={{ display: "flex", gap: 8, marginTop: 13 }}>
+          <button onClick={() => act(c.id, "approve")}>Approve & draft intro</button>
+          <button className="ghost" onClick={() => act(c.id, "dismiss")}>Dismiss</button>
+        </div>
+      )}
+    </div>
+  );
+}
