@@ -25,3 +25,13 @@ export async function api<T = any>(path: string, init?: RequestInit): Promise<T>
   }
   return res.json();
 }
+
+// Multipart upload: no Content-Type header — the browser sets the boundary.
+export async function apiUpload<T = any>(path: string, form: FormData): Promise<T> {
+  const res = await fetch(`${API}${path}`, { method: "POST", body: form, cache: "no-store" });
+  if (!res.ok) {
+    const body = await res.text();
+    throw new Error(`${res.status}: ${body}`);
+  }
+  return res.json();
+}
