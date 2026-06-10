@@ -16,6 +16,8 @@ class Settings(BaseSettings):
     #   drafting   -> llama-3.3-70b-versatile (30 RPM, 1K req/day: spend it where quality shows)
     groq_model: str = "llama-3.1-8b-instant"
     groq_draft_model: str = "llama-3.3-70b-versatile"
+    #   voice     -> whisper-large-v3-turbo (~2K audio req/day, 25MB max upload)
+    groq_stt_model: str = "whisper-large-v3-turbo"
     groq_base_url: str = "https://api.groq.com/openai/v1"
     cors_origins: str = "http://localhost:3000"
     # Confidence gating: below this band, no outbound draft is pre-generated.
