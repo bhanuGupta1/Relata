@@ -3,20 +3,23 @@
  *  Hover a member to light up their world; search to fly to anyone;
  *  click an edge to trace it back to the conversation that created it. */
 import dynamic from "next/dynamic";
+import { forceCollide, forceX, forceY } from "d3-force";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/lib/api";
 import Explain from "./explain";
 
-const ForceGraph2D = dynamic(() => import("react-force-graph-2d"), { ssr: false });
+const ForceGraph2D = dynamic(() => import("./fg"), { ssr: false });
 
 const COLORS = ["#5eead4", "#818cf8", "#f472b6", "#fbbf24", "#60a5fa", "#a3e635", "#fb923c", "#e879f9"];
 const EDGE_KIND_COLOR: Record<string, string> = {
-  co_mention: "rgba(94,234,212,0.45)",
-  co_attendance: "rgba(129,140,248,0.4)",
-  interaction: "rgba(244,114,182,0.45)",
+  co_mention: "rgba(94,234,212,0.6)",
+  co_attendance: "rgba(129,140,248,0.55)",
+  interaction: "rgba(244,114,182,0.6)",
 };
 
 const nid = (x: any) => (typeof x === "object" ? x.id : x);
+// Node radius: generous floor so every member is an easy hover/click target.
+const nodeR = (n: any) => 8 + n.centrality * 26;
 
 export default function GraphPage() {
   const fgRef = useRef<any>(null);
@@ -28,7 +31,6 @@ export default function GraphPage() {
   const [query, setQuery] = useState("");
   const [labelAll, setLabelAll] = useState(false);
   const [size, setSize] = useState({ w: 800, h: 540 });
-  const didFit = useRef(false);
 
   useEffect(() => {
     api("/api/graph").then(setData).catch((e) => setData({ error: String(e) }));
@@ -37,6 +39,24 @@ export default function GraphPage() {
     onResize();
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
+  }, []);
+
+  // Layout physics: spread the cluster, prevent overlap, keep isolated
+  // members in orbit instead of flying off-screen.
+  const configured = useRef(false);
+  const interacted = useRef(false);
+  const setRef = useCallback((fg: any) => {
+    fgRef.current = fg;
+    if (fg?.d3Force && !configured.current) {
+      configured.current = true;
+      fg.d3Force("charge").strength(-300).distanceMax(420);
+      fg.d3Force("link").distance((l: any) => 90 + 20 / Math.max(0.5, l.weight))
+        .strength((l: any) => Math.min(1, 0.2 + l.weight * 0.12));
+      fg.d3Force("x", forceX(0).strength(0.045));
+      fg.d3Force("y", forceY(0).strength(0.06));
+      fg.d3Force("collide", forceCollide((n: any) => nodeR(n) + 10));
+      fg.d3ReheatSimulation();
+    }
   }, []);
 
   // Adjacency for hover highlighting.
@@ -50,6 +70,14 @@ export default function GraphPage() {
     }
     return m;
   }, [data]);
+
+  // CRITICAL: must be referentially stable. An inline {nodes, links} object
+  // makes the graph re-ingest data on every render (hover = state change =
+  // render), which reheats the layout mid-hover and stales hit detection.
+  const graphData = useMemo(
+    () => (data?.nodes ? { nodes: data.nodes, links: data.edges } : { nodes: [], links: [] }),
+    [data]
+  );
 
   const focus = sel || hover;
   const focusSet = useMemo(() => {
@@ -74,18 +102,19 @@ export default function GraphPage() {
   };
 
   const paintNode = useCallback((node: any, ctx: CanvasRenderingContext2D, scale: number) => {
-    const r = 4 + node.centrality * 24;
+    if (!Number.isFinite(node.x) || !Number.isFinite(node.y)) return; // engine hasn't positioned it yet
+    const r = nodeR(node);
     const color = node.isolated ? "#4b5563" : COLORS[(node.community + COLORS.length) % COLORS.length];
     const dimmed = focusSet && !focusSet.has(node.id);
     ctx.globalAlpha = dimmed ? 0.12 : 1;
 
     // soft outer glow
     if (!node.isolated && !dimmed) {
-      const g = ctx.createRadialGradient(node.x, node.y, r * 0.4, node.x, node.y, r * 2.4);
-      g.addColorStop(0, color + "55");
+      const g = ctx.createRadialGradient(node.x, node.y, r * 0.5, node.x, node.y, r * 1.7);
+      g.addColorStop(0, color + "40");
       g.addColorStop(1, "transparent");
       ctx.fillStyle = g;
-      ctx.beginPath(); ctx.arc(node.x, node.y, r * 2.4, 0, 2 * Math.PI); ctx.fill();
+      ctx.beginPath(); ctx.arc(node.x, node.y, r * 1.7, 0, 2 * Math.PI); ctx.fill();
     }
     // body with subtle 3D shading
     const body = ctx.createRadialGradient(node.x - r * 0.35, node.y - r * 0.35, r * 0.1, node.x, node.y, r);
@@ -168,14 +197,15 @@ export default function GraphPage() {
       <div className="graph-wrap">
         <div className="graph-panel" ref={wrapRef}>
           <ForceGraph2D
-            ref={fgRef}
-            graphData={{ nodes: data.nodes, links: data.edges }}
+            forwardedRef={setRef}
+            graphData={graphData}
             width={size.w} height={size.h}
             backgroundColor="rgba(0,0,0,0)"
             nodeCanvasObject={paintNode}
-            nodePointerAreaPaint={(node: any, color, ctx) => {
-              ctx.beginPath(); ctx.arc(node.x, node.y, 9, 0, 2 * Math.PI); ctx.fillStyle = color; ctx.fill();
-            }}
+            nodeCanvasObjectMode={() => "replace"}
+            nodeRelSize={4}
+            nodeVal={(n: any) => Math.pow((nodeR(n) + 5) / 4, 2)}
+            linkHoverPrecision={6}
             onNodeHover={(n: any) => setHover(n || null)}
             linkColor={(l: any) => {
               if (focusSet) {
@@ -198,9 +228,9 @@ export default function GraphPage() {
             onNodeClick={(n: any) => { setSel(n); setSelEdge(null); }}
             onLinkClick={(l: any) => { setSelEdge(l); setSel(null); }}
             onBackgroundClick={() => { setSel(null); setSelEdge(null); }}
-            cooldownTicks={90}
+            onNodeDragEnd={() => { interacted.current = true; }}
             onEngineStop={() => {
-              if (!didFit.current) { didFit.current = true; fgRef.current?.zoomToFit(700, 50); }
+              if (!interacted.current) fgRef.current?.zoomToFit(500, 70);
             }}
           />
         </div>
