@@ -38,8 +38,12 @@ cd backend && python scripts/check_groq.py
 
 1. Plan against the spec's vertical slice (section 17). Depth on the core loop beats breadth.
 2. Implement with tests. Backend tests: `cd backend && pytest`. Always run the seed + a manual loop check (capture → approve → generate → approve → report) before declaring done.
-3. **Adversarial review every change**: invoke the `adversarial-reviewer` agent on the diff before committing. If OpenAI Codex CLI is installed, additionally run `codex exec "Review this diff adversarially for security, correctness and spec violations: $(git diff)"` and reconcile both reviews. Fix or explicitly justify every finding.
-4. Conventional commits; small PRs; CI (`.github/workflows/ci.yml`) must be green.
+3. **Adversarial review every change**: run `/codex-review` (defined in `.claude/commands/codex-review.md`) before committing — it runs Codex CLI and the `adversarial-reviewer` agent on the diff and reconciles both. In autonomous sessions, treat any BLOCKER as a hard stop: fix it and re-review before committing. Fix or explicitly justify every finding.
+4. **Commit rules (strict):**
+   - Bhanu Gupta is the sole author. NEVER add `Co-Authored-By: Claude`, any "Generated with Claude Code" lines, or any AI attribution to commit messages or code comments.
+   - Commit small and often: one logical change per commit (a function, a route, a test file, a config tweak — each its own commit). Prefer 5 small commits over 1 large one.
+   - Conventional commit messages (`feat:`, `fix:`, `test:`, `refactor:`, `docs:`, `chore:`), subject ≤ 72 chars, body only when the why isn't obvious.
+   - CI (`.github/workflows/ci.yml`) must be green; never commit secrets or `.env`.
 
 ## Roadmap (priority order — the capstone vertical slice)
 
