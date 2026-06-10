@@ -163,3 +163,86 @@ export default function GraphPage() {
         <button className="ghost" onClick={() => { setSel(null); setSelEdge(null); fgRef.current?.zoomToFit(600, 50); }}>
           ⤢ Fit view
         </button>
+      </div>
+
+      <div className="graph-wrap">
+        <div className="graph-panel" ref={wrapRef}>
+          <ForceGraph2D
+            ref={fgRef}
+            graphData={{ nodes: data.nodes, links: data.edges }}
+            width={size.w} height={size.h}
+            backgroundColor="rgba(0,0,0,0)"
+            nodeCanvasObject={paintNode}
+            nodePointerAreaPaint={(node: any, color, ctx) => {
+              ctx.beginPath(); ctx.arc(node.x, node.y, 9, 0, 2 * Math.PI); ctx.fillStyle = color; ctx.fill();
+            }}
+            onNodeHover={(n: any) => setHover(n || null)}
+            linkColor={(l: any) => {
+              if (focusSet) {
+                const on = focusSet.has(nid(l.source)) && focusSet.has(nid(l.target)) &&
+                  (nid(l.source) === focus.id || nid(l.target) === focus.id);
+                return on ? "rgba(94,234,212,0.85)" : "rgba(141,151,171,0.06)";
+              }
+              return EDGE_KIND_COLOR[l.kind] || "rgba(141,151,171,0.25)";
+            }}
+            linkWidth={(l: any) => {
+              const base = Math.min(3.5, 0.6 + l.weight * 0.8);
+              if (focusSet && (nid(l.source) === focus.id || nid(l.target) === focus.id)) return base + 1.2;
+              return base;
+            }}
+            linkDirectionalParticles={(l: any) =>
+              focusSet && (nid(l.source) === focus.id || nid(l.target) === focus.id) ? 3 : 0}
+            linkDirectionalParticleWidth={2.4}
+            linkDirectionalParticleSpeed={0.006}
+            linkDirectionalParticleColor={() => "#5eead4"}
+            onNodeClick={(n: any) => { setSel(n); setSelEdge(null); }}
+            onLinkClick={(l: any) => { setSelEdge(l); setSel(null); }}
+            onBackgroundClick={() => { setSel(null); setSelEdge(null); }}
+            cooldownTicks={90}
+            onEngineStop={() => {
+              if (!didFit.current) { didFit.current = true; fgRef.current?.zoomToFit(700, 50); }
+            }}
+          />
+        </div>
+        <div className="side-panel">
+          {sel && (
+            <div className="card glow">
+              <h3 style={{ marginTop: 0 }}>{sel.name}</h3>
+              <p className="kv"><b>{sel.title}</b>{sel.title && sel.company ? " · " : ""}{sel.company}</p>
+              {sel.at_risk && <p className="warn">⚠ At risk of disengaging — fading activity. Worth a personal check-in.</p>}
+              {sel.isolated && <p className="warn">No connections yet — a deliberate introduction would change this member's experience.</p>}
+              <p className="kv"><b>Talks about:</b> {(sel.topics || []).join(", ") || "—"}</p>
+              <p className="kv"><b>Needs help with:</b> {(sel.needs || []).join(", ") || "—"}</p>
+              <p className="kv"><b>Can help others with:</b> {(sel.offers || []).join(", ") || "—"}</p>
+              <p className="kv"><b>Connections:</b> {neighbors.get(sel.id)?.size || 0} · <b>connector score:</b> {sel.centrality}</p>
+            </div>
+          )}
+          {selEdge && (
+            <div className="card glow">
+              <h3 style={{ marginTop: 0 }}>{selEdge.source.name} ↔ {selEdge.target.name}</h3>
+              <p className="kv"><b>Type:</b> {selEdge.kind?.replace("_", "-")} · <b>strength</b> {selEdge.weight}</p>
+              <p className="kv" style={{ marginBottom: 4 }}><b>Why this edge exists (provenance):</b></p>
+              {(selEdge.provenance || []).map((p: any, i: number) => (
+                <div className="evidence" key={i}>{p.reason}{p.conversation_id ? ` — note #${p.conversation_id}` : ""}</div>
+              ))}
+            </div>
+          )}
+          {!sel && !selEdge && (
+            <div className="card kv">
+              <b>Try it:</b> hover a member to light up who they know. Click a <b>node</b> for their profile, an <b>edge</b> for the conversation that created it, or search above to fly to anyone.
+              <br /><br />That click-through to evidence is the difference between a pretty graph and one you can act on.
+            </div>
+          )}
+        </div>
+      </div>
+      <div className="legend">
+        <span><span className="dot" style={{ background: "#5eead4" }} />color = community cluster</span>
+        <span><span className="dot" style={{ background: "#4b5563" }} />gray = isolated member</span>
+        <span><span className="dot" style={{ border: "2px dashed #f87171", background: "transparent" }} />dashed halo = at-risk</span>
+        <span>node size = connector strength</span>
+        <span style={{ color: "rgba(94,234,212,.8)" }}>teal edges = co-mention</span>
+        <span style={{ color: "rgba(129,140,248,.8)" }}>indigo edges = co-attendance</span>
+      </div>
+    </>
+  );
+}
