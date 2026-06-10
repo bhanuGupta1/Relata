@@ -47,7 +47,7 @@ cd backend && python scripts/check_groq.py
 
 ## Roadmap (priority order — the capstone vertical slice)
 
-1. Voice capture: Groq `whisper-large-v3-turbo` endpoint + browser recorder on the capture page.
+1. ~~Voice capture~~ ✅ done — `POST /api/capture/voice` (Groq `whisper-large-v3-turbo`, mock fallback returns a canned transcript) + MediaRecorder UI on the capture page. Transcripts run through the same injection-screen → PII-redact → extract → inbox pipeline as text.
 2. Injection screening upgrade: `meta-llama/llama-prompt-guard-2-86m` via Groq ahead of pattern rules.
 3. RAG knowledge vault: pgvector (after Supabase migration) or sqlite-vec interim; per-context namespaces.
 4. Eval harness: DeepEval golden set for intro suggestions; calibration check (do High cards outperform Low? scikit-learn Brier score) wired into CI.
