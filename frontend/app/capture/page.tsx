@@ -13,6 +13,7 @@ const EXAMPLES = [
 
 // Pick a container the current browser can actually record (Safari has no webm).
 const MIME_CANDIDATES = ["audio/webm", "audio/mp4", "audio/ogg"];
+const MAX_UPLOAD_BYTES = 20 * 1024 * 1024; // mirrors the backend cap
 
 function fmt(s: number) {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
@@ -32,18 +33,23 @@ export default function CapturePage() {
   const recRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const clipUrlRef = useRef<string | null>(null); // latest object URL, for unmount cleanup
+  const mountedRef = useRef(true);
 
-  useEffect(() => () => {  // unmount: stop tracks, drop the object URL
-    recRef.current?.stream.getTracks().forEach((t) => t.stop());
+  useEffect(() => () => {  // unmount only: silence the recorder, stop tracks, drop the URL
+    mountedRef.current = false;
+    const rec = recRef.current;
+    if (rec) { rec.onstop = null; rec.stream.getTracks().forEach((t) => t.stop()); }
     if (timerRef.current) clearInterval(timerRef.current);
-    if (clip) URL.revokeObjectURL(clip.url);
-  }, [clip]);
+    if (clipUrlRef.current) URL.revokeObjectURL(clipUrlRef.current);
+  }, []);
 
   async function startRecording() {
     setError(""); setResult(null);
-    if (clip) { URL.revokeObjectURL(clip.url); setClip(null); }
+    if (clip) { URL.revokeObjectURL(clip.url); clipUrlRef.current = null; setClip(null); }
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (!mountedRef.current) { stream.getTracks().forEach((t) => t.stop()); return; }
       const mime = MIME_CANDIDATES.find((m) => MediaRecorder.isTypeSupported(m)) || "";
       const rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
       chunksRef.current = [];
@@ -51,7 +57,9 @@ export default function CapturePage() {
       rec.onstop = () => {
         stream.getTracks().forEach((t) => t.stop());
         const blob = new Blob(chunksRef.current, { type: rec.mimeType || "audio/webm" });
-        setClip({ blob, url: URL.createObjectURL(blob) });
+        const url = URL.createObjectURL(blob);
+        clipUrlRef.current = url;
+        setClip({ blob, url });
       };
       rec.start();
       recRef.current = rec;
@@ -70,11 +78,16 @@ export default function CapturePage() {
 
   function discard() {
     if (clip) URL.revokeObjectURL(clip.url);
+    clipUrlRef.current = null;
     setClip(null); setElapsed(0);
   }
 
   async function submitVoice() {
     if (!clip) return;
+    if (clip.blob.size > MAX_UPLOAD_BYTES) {
+      setError("Recording is over the 20MB upload limit — record a shorter note.");
+      return;
+    }
     setBusy(true); setError(""); setResult(null);
     try {
       const ext = clip.blob.type.includes("mp4") ? "mp4" : clip.blob.type.includes("ogg") ? "ogg" : "webm";
