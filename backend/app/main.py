@@ -1,5 +1,6 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from .config import settings
 from .db import Base, engine
@@ -15,6 +16,27 @@ app.add_middleware(
     allow_origins=settings.cors_origins.split(","),
     allow_methods=["*"], allow_headers=["*"],
 )
+
+# Bound request bodies before any multipart parsing (no auth yet, free-tier
+# single worker: one giant upload must not eat the dyno). Chunked uploads
+# without Content-Length are rejected on the upload route outright.
+MAX_BODY_BYTES = 21 * 1024 * 1024  # capture.MAX_AUDIO_BYTES + multipart overhead
+
+
+@app.middleware("http")
+async def limit_body_size(request, call_next):
+    if request.method == "POST":
+        length = request.headers.get("content-length")
+        if length is None and request.url.path.startswith("/api/capture/voice"):
+            return JSONResponse({"detail": "Content-Length required"}, status_code=411)
+        if length:
+            try:
+                too_big = int(length) > MAX_BODY_BYTES
+            except ValueError:
+                return JSONResponse({"detail": "Invalid Content-Length"}, status_code=400)
+            if too_big:
+                return JSONResponse({"detail": "Request body too large"}, status_code=413)
+    return await call_next(request)
 
 for r in (capture, inbox, graph, suggestions, reports, members):
     app.include_router(r.router)
