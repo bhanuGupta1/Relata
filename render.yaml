@@ -1,0 +1,43 @@
+# Render blueprint — free tier for both services.
+# Deploy: push to GitHub -> Render dashboard -> New -> Blueprint -> pick repo.
+# Then set GROQ_API_KEY on the relata-api service (dashboard -> Environment).
+#
+# Free-tier notes:
+# - relata-api spins down after ~15 min idle (cold start ~30-60s). The GitHub
+#   Actions keep-warm cron below mitigates this before demos.
+# - Free services have no persistent disk: SQLite resets on restart/redeploy.
+#   SEED_ON_START=1 reseeds the demo dataset automatically, which is exactly
+#   right for a demo. For real persistence, set DATABASE_URL to a Supabase
+#   free Postgres and SEED_ON_START=0.
+
+services:
+  - type: web
+    name: relata-api
+    runtime: python
+    plan: free
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: bash start.sh
+    healthCheckPath: /api/health
+    envVars:
+      - key: GROQ_API_KEY
+        sync: false          # set in dashboard, never in the repo
+      - key: DATABASE_URL
+        value: sqlite:////tmp/relata.db
+      - key: SEED_ON_START
+        value: "1"
+      - key: CORS_ORIGINS
+        value: "*"           # demo-friendly; tighten to the static-site URL later
+
+  - type: web
+    name: relata-app
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm ci && NEXT_OUTPUT=export npm run build
+    staticPublishPath: out
+    envVars:
+      - key: NEXT_PUBLIC_API_URL
+        fromService:
+          name: relata-api
+          type: web
+          envVarKey: RENDER_EXTERNAL_URL
