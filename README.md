@@ -22,7 +22,7 @@ npm run dev                     # open http://localhost:3000
 ## The demo loop (spec section 16)
 
 1. **Relationship Graph** (home) — the seeded network: clusters, isolated members, at-risk halos. Click any edge: provenance back to the conversation that created it.
-2. **Signal Capture** — record a voice note (transcribed by Groq Whisper; the browser mic needs localhost or HTTPS) or paste a rough note ("Sarah Chen from Kowhai Digital talked about ai governance, needs board reporting help…"). Either way: injection-screened, PII-redacted, extracted by Groq. Without a `GROQ_API_KEY` the mock provider returns a canned demo transcript so the voice loop still works.
+2. **Signal Capture** — record a voice note (transcribed by Groq Whisper; the browser mic needs localhost or HTTPS) or paste a rough note ("Sarah Chen from Kowhai Digital talked about ai governance, needs board reporting help…"). Text input is injection-screened and PII-redacted before any model sees it; voice is screened and redacted from the transcript onward (the raw audio necessarily reaches the transcription service first — see Known issues in `CLAUDE.md`). Without a `GROQ_API_KEY` the mock provider returns a canned demo transcript so the voice loop still works.
 3. **Memory Inbox** — approve or dismiss every extracted item. Nothing reaches the graph without you.
 4. **Intro Queue** — generate evidence-backed introduction cards with computed (auditable) confidence. Approve one: a warm intro is drafted *after* approval. Low confidence never pre-drafts.
 5. **Impact Report** — the proof artifact: captures, approvals, intros, re-engagements, topics.

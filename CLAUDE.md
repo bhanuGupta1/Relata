@@ -47,7 +47,7 @@ cd backend && python scripts/check_groq.py
 
 ## Roadmap (priority order — the capstone vertical slice)
 
-1. ~~Voice capture~~ ✅ done — `POST /api/capture/voice` (Groq `whisper-large-v3-turbo`, mock fallback returns a canned transcript) + MediaRecorder UI on the capture page. Transcripts run through the same injection-screen → PII-redact → extract → inbox pipeline as text.
+1. ~~Voice capture~~ ✅ done — `POST /api/capture/voice` (Groq `whisper-large-v3-turbo`, mock fallback returns a canned transcript) + MediaRecorder UI on the capture page. Transcripts run through the same injection-screen → PII-redact → extract → inbox pipeline as text (see known issue on raw audio below).
 2. Injection screening upgrade: `meta-llama/llama-prompt-guard-2-86m` via Groq ahead of pattern rules.
 3. RAG knowledge vault: pgvector (after Supabase migration) or sqlite-vec interim; per-context namespaces.
 4. Eval harness: DeepEval golden set for intro suggestions; calibration check (do High cards outperform Low? scikit-learn Brier score) wired into CI.
@@ -59,6 +59,7 @@ cd backend && python scripts/check_groq.py
 ## Known issues / honest notes
 
 - Entity resolution is rapidfuzz + same-company rule; first-name-only mentions ("Jonah") can score below the match threshold and create a near-duplicate — the Memory Inbox surfaces match_kind so the human catches it. Upgrade path: dedupe/Splink (spec section 11), or a merge-members admin action.
-- MockProvider extraction is regex-heuristic; it exists so the app runs without a key, not for quality.
+- MockProvider extraction is regex-heuristic; it exists so the app runs without a key, not for quality. Its `transcribe()` returns a canned transcript regardless of the audio — fine for demoing the loop, but the resulting "evidence" is fabricated in mock mode.
+- Voice capture cannot PII-redact raw audio: spoken emails/phone numbers reach Groq Whisper unredacted. Injection screening and PII redaction apply from the transcript onward. Audio is sniffed (magic bytes) and size-capped, but the trust guarantee for voice is weaker than for text.
 - SQLite can fail with `disk I/O error` on network-mounted filesystems; run from a local disk or set `DATABASE_URL`.
 - No auth yet — do not deploy publicly before roadmap item 5.
