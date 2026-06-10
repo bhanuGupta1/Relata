@@ -58,3 +58,62 @@ NOTE_TEMPLATES = [
 
 def main():
     Base.metadata.drop_all(engine)
+    Base.metadata.create_all(engine)
+    db = SessionLocal()
+
+    events = []
+    for name, days_ago in EVENTS:
+        e = Event(name=name, date=NOW - timedelta(days=days_ago))
+        db.add(e)
+        events.append(e)
+    db.flush()
+
+    members = []
+    for name, company, title, topics, needs, offers, state, days in MEMBERS:
+        m = Member(name=name, company=company, title=title, topics=topics, needs=needs,
+                   offers=offers, engagement_state=state, last_seen_at=NOW - timedelta(days=days),
+                   created_at=NOW - timedelta(days=120))
+        db.add(m)
+        members.append(m)
+    db.flush()
+
+    # Event attendance -> co-attendance edges within small table groups.
+    active = [m for m in members if m.engagement_state == "active"]
+    for ev in events:
+        attendees = random.sample(active, k=min(14, len(active)))
+        for i in range(0, len(attendees) - 1, 2):
+            upsert_edge(db, attendees[i].id, attendees[i + 1].id, "co_attendance",
+                        None, f"both attended {ev.name}", weight=0.5)
+
+    # ~40 conversation notes (pre-approved: they are the historical record).
+    notes = 0
+    for ev in events:
+        for _ in range(13):
+            a, b = random.sample(active, 2)
+            t = a.topics[0]
+            t2 = (set(a.topics) & set(b.topics) or set(b.topics)).pop()
+            need = (a.needs or a.topics)[0]
+            text = random.choice(NOTE_TEMPLATES).format(
+                a=a.name, ac=a.company, b=b.name, bc=b.company, t=t, t2=t2, need=need)
+            c = Conversation(event_id=ev.id, source_type=random.choice(["voice", "paste", "quick_tap"]),
+                             raw_text=text, summary=text[:140],
+                             created_at=ev.date + timedelta(hours=random.randint(1, 30)))
+            db.add(c)
+            db.flush()
+            for m in (a, b):
+                db.add(InboxItem(conversation_id=c.id, kind="member_update", status="approved",
+                                 payload={"person": {"name": m.name, "company": m.company,
+                                                     "topics": m.topics, "needs": m.needs, "offers": m.offers},
+                                          "match": {"member_id": m.id, "match_kind": "exact", "score": 100},
+                                          "applied_member_id": m.id}))
+            upsert_edge(db, a.id, b.id, "co_mention", c.id, f"discussed {t2} together ({ev.name})")
+            notes += 1
+
+    db.commit()
+    print(f"Seeded {len(members)} members, {len(events)} events, {notes} notes, "
+          f"{db.query(Edge).count()} edges. Isolated/at-risk members left for the demo story.")
+    db.close()
+
+
+if __name__ == "__main__":
+    main()
