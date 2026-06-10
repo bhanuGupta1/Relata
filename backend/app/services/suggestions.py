@@ -54,3 +54,59 @@ def score_pair(db: Session, a: Member, b: Member, existing: Edge | None) -> dict
     corroboration = len(evidence)
     now = datetime.now(timezone.utc)
     freshness = 0.0
+    if evidence:
+        days = (now - datetime.fromisoformat(evidence[0]["date"]).replace(tzinfo=timezone.utc)).days
+        freshness = max(0.0, 1 - days / 90)
+    tie = min(1.0, (existing.weight / 5)) if existing else 0.0  # already-strong tie lowers value of an intro
+
+    composite = (0.35 * min(1, corroboration / 3) + 0.30 * overlap +
+                 0.20 * freshness + 0.15 * (1 - tie) + (0.25 if needoffer else 0))
+    band = "High" if composite >= 0.55 and corroboration >= 2 else ("Medium" if composite >= 0.35 else "Low")
+
+    reason_bits = []
+    if shared:
+        reason_bits.append(f"both discussed {', '.join(shared[:3])} recently")
+    reason_bits += needoffer[:1]
+    reason = f"{a.name} ↔ {b.name}: " + "; ".join(reason_bits) + "."
+
+    return {
+        "reason": reason, "band": band, "evidence": evidence,
+        "inputs": {"corroboration": corroboration, "topic_overlap": round(overlap, 2),
+                   "shared_topics": shared, "need_offer_matches": needoffer,
+                   "freshness": round(freshness, 2), "existing_tie": round(tie, 2),
+                   "composite": round(composite, 2)},
+    }
+
+
+def generate(db: Session, limit: int = 8) -> list[Suggestion]:
+    members = db.query(Member).all()
+    edges = {tuple(sorted((e.member_a, e.member_b))): e for e in db.query(Edge).all()}
+    pending = {tuple(sorted((s.member_a, s.member_b)))
+               for s in db.query(Suggestion).filter(Suggestion.status != "dismissed")}
+    scored = []
+    for i, a in enumerate(members):
+        for b in members[i + 1:]:
+            key = tuple(sorted((a.id, b.id)))
+            if key in pending:
+                continue
+            existing = edges.get(key)
+            if existing and existing.weight >= 3:
+                continue  # already well connected
+            s = score_pair(db, a, b, existing)
+            if s:
+                scored.append((s["inputs"]["composite"], a, b, s))
+    scored.sort(key=lambda x: -x[0])
+
+    created = []
+    for _, a, b, s in scored[:limit]:
+        created.append(Suggestion(
+            member_a=a.id, member_b=b.id, reason=s["reason"],
+            confidence_band=s["band"], confidence_inputs=s["inputs"], evidence=s["evidence"],
+        ))
+    db.add_all(created)
+    db.commit()
+    return created
+
+
+def allowed_to_draft(band: str) -> bool:
+    return BANDS[band] >= BANDS[settings.draft_min_band]
