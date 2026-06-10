@@ -44,14 +44,37 @@ def test_voice_capture_full_path():
 
 def test_voice_capture_marks_source_voice():
     r = _post_voice()
-    convo_id = r.json()["conversation_id"]
-    convos = client.get("/api/reports/impact").json()
-    assert convos["conversations_captured"] >= 1
-    assert convo_id  # created
+    data = r.json()
+    assert data["source_type"] == "voice"
+    # verify persistence, not just the echoed response field
+    from app.db import SessionLocal
+    from app.models import Conversation
+    with SessionLocal() as db:
+        convo = db.get(Conversation, data["conversation_id"])
+        assert convo is not None and convo.source_type == "voice"
+
+
+def test_browser_content_type_with_codecs_accepted():
+    # real browsers send e.g. "audio/webm;codecs=opus"
+    r = _post_voice(content_type="audio/webm;codecs=opus")
+    assert r.status_code == 200
+
+
+def test_event_id_form_field():
+    r = client.post("/api/capture/voice",
+                    files={"audio": ("note.webm", FAKE_AUDIO, "audio/webm")},
+                    data={"event_id": "1"})
+    assert r.status_code == 200
 
 
 def test_rejects_non_audio_content_type():
     r = _post_voice(content_type="application/pdf", filename="doc.pdf")
+    assert r.status_code == 415
+
+
+def test_rejects_spoofed_content_type():
+    # declared audio/webm but the bytes are not any known audio container
+    r = _post_voice(content=b"%PDF-1.7 not audio at all" + b"\x00" * 32)
     assert r.status_code == 415
 
 
