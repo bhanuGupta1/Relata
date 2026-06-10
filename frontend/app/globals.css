@@ -159,6 +159,35 @@ textarea { min-height: 150px; resize: vertical; }
 }
 .chip:hover { border-color: rgba(94,234,212,.5); color: var(--accent); }
 
+.recorder { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.rec-dot {
+  display: inline-block; width: 10px; height: 10px; border-radius: 50%;
+  background: var(--low); margin-right: 8px; vertical-align: -1px;
+  box-shadow: 0 0 0 0 rgba(248,113,113,.5); animation: recPulse 1.4s ease infinite;
+}
+@keyframes recPulse {
+  0% { box-shadow: 0 0 0 0 rgba(248,113,113,.5); }
+  70% { box-shadow: 0 0 0 9px rgba(248,113,113,0); }
+  100% { box-shadow: 0 0 0 0 rgba(248,113,113,0); }
+}
+.rec-timer {
+  font-variant-numeric: tabular-nums; font-weight: 700; font-size: 15px;
+  color: var(--text); letter-spacing: .5px; min-width: 52px;
+}
+button.rec-stop { background: linear-gradient(90deg, var(--low), #e25555); color: #2a0808; box-shadow: 0 2px 14px rgba(248,113,113,.25); }
+button.rec-stop:hover { box-shadow: 0 4px 20px rgba(248,113,113,.4); }
+.recorder audio { height: 36px; flex: 1; min-width: 200px; filter: invert(.88) hue-rotate(160deg); border-radius: 999px; }
+.mode-tabs { display: flex; gap: 8px; margin-bottom: 14px; }
+.mode-tab {
+  font-size: 13px; font-weight: 600; padding: 7px 16px; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--border); color: var(--muted); background: var(--panel2); transition: all .15s ease;
+}
+.mode-tab.active {
+  background: linear-gradient(90deg, rgba(94,234,212,.14), rgba(129,140,248,.1));
+  border-color: rgba(94,234,212,.4); color: var(--accent);
+}
+.mode-tab:hover:not(.active) { color: var(--text); border-color: var(--muted); }
+
 .empty {
   text-align: center; padding: 38px 20px; color: var(--muted);
   border: 1px dashed var(--border); border-radius: 14px; font-size: 14px;

@@ -34,6 +34,9 @@ class BaseProvider:
     def draft_intro(self, a: dict, b: dict, reason: str) -> str:
         raise NotImplementedError
 
+    def transcribe(self, audio: bytes, filename: str, content_type: str) -> str:
+        raise NotImplementedError
+
 
 class GroqProvider(BaseProvider):
     name = "groq"
@@ -66,6 +69,17 @@ class GroqProvider(BaseProvider):
             f"Why they should meet: {reason}"
         )
         return self._chat(DRAFT_SYSTEM, user, model=settings.groq_draft_model)
+
+    def transcribe(self, audio: bytes, filename: str, content_type: str) -> str:
+        r = httpx.post(
+            f"{settings.groq_base_url}/audio/transcriptions",
+            headers={"Authorization": f"Bearer {settings.groq_api_key}"},
+            files={"file": (filename, audio, content_type)},
+            data={"model": settings.groq_stt_model, "response_format": "json", "temperature": "0"},
+            timeout=120,
+        )
+        r.raise_for_status()
+        return r.json().get("text", "").strip()
 
 
 class MockProvider(BaseProvider):
@@ -103,6 +117,15 @@ class MockProvider(BaseProvider):
             f"Hi {a['name']}, hi {b['name']} — I wanted to connect you two. "
             f"{reason} I think a conversation would be valuable for both of you. "
             f"I'll leave you to find a time."
+        )
+
+    def transcribe(self, audio: bytes, filename: str, content_type: str) -> str:
+        # No key, no STT — return a canned transcript so the voice loop stays
+        # demoable end-to-end (matches the seeded demo cast).
+        return (
+            "Quick note from the meetup. Sarah Chen from Kowhai Digital talked about ai governance "
+            "all evening, she needs board reporting help. Jonah Te Rangi from Awa Consulting has "
+            "solved ai governance before. Follow up: intro Sarah and Jonah next week."
         )
 
 

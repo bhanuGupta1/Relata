@@ -38,12 +38,16 @@ cd backend && python scripts/check_groq.py
 
 1. Plan against the spec's vertical slice (section 17). Depth on the core loop beats breadth.
 2. Implement with tests. Backend tests: `cd backend && pytest`. Always run the seed + a manual loop check (capture → approve → generate → approve → report) before declaring done.
-3. **Adversarial review every change**: invoke the `adversarial-reviewer` agent on the diff before committing. If OpenAI Codex CLI is installed, additionally run `codex exec "Review this diff adversarially for security, correctness and spec violations: $(git diff)"` and reconcile both reviews. Fix or explicitly justify every finding.
-4. Conventional commits; small PRs; CI (`.github/workflows/ci.yml`) must be green.
+3. **Adversarial review every change**: run `/codex-review` (defined in `.claude/commands/codex-review.md`) before committing — it runs Codex CLI and the `adversarial-reviewer` agent on the diff and reconciles both. In autonomous sessions, treat any BLOCKER as a hard stop: fix it and re-review before committing. Fix or explicitly justify every finding.
+4. **Commit rules (strict):**
+   - Bhanu Gupta is the sole author. NEVER add `Co-Authored-By: Claude`, any "Generated with Claude Code" lines, or any AI attribution to commit messages or code comments.
+   - Commit small and often: one logical change per commit (a function, a route, a test file, a config tweak — each its own commit). Prefer 5 small commits over 1 large one.
+   - Conventional commit messages (`feat:`, `fix:`, `test:`, `refactor:`, `docs:`, `chore:`), subject ≤ 72 chars, body only when the why isn't obvious.
+   - CI (`.github/workflows/ci.yml`) must be green; never commit secrets or `.env`.
 
 ## Roadmap (priority order — the capstone vertical slice)
 
-1. Voice capture: Groq `whisper-large-v3-turbo` endpoint + browser recorder on the capture page.
+1. ~~Voice capture~~ ✅ done — `POST /api/capture/voice` (Groq `whisper-large-v3-turbo`, mock fallback returns a canned transcript) + MediaRecorder UI on the capture page. Transcripts run through the same injection-screen → PII-redact → extract → inbox pipeline as text (see known issue on raw audio below).
 2. Injection screening upgrade: `meta-llama/llama-prompt-guard-2-86m` via Groq ahead of pattern rules.
 3. RAG knowledge vault: pgvector (after Supabase migration) or sqlite-vec interim; per-context namespaces.
 4. Eval harness: DeepEval golden set for intro suggestions; calibration check (do High cards outperform Low? scikit-learn Brier score) wired into CI.
@@ -55,6 +59,7 @@ cd backend && python scripts/check_groq.py
 ## Known issues / honest notes
 
 - Entity resolution is rapidfuzz + same-company rule; first-name-only mentions ("Jonah") can score below the match threshold and create a near-duplicate — the Memory Inbox surfaces match_kind so the human catches it. Upgrade path: dedupe/Splink (spec section 11), or a merge-members admin action.
-- MockProvider extraction is regex-heuristic; it exists so the app runs without a key, not for quality.
+- MockProvider extraction is regex-heuristic; it exists so the app runs without a key, not for quality. Its `transcribe()` returns a canned transcript regardless of the audio — fine for demoing the loop, but the resulting "evidence" is fabricated in mock mode.
+- Voice capture cannot PII-redact raw audio: spoken emails/phone numbers reach Groq Whisper unredacted. Injection screening and PII redaction apply from the transcript onward. Audio is sniffed (magic bytes) and size-capped, but the trust guarantee for voice is weaker than for text.
 - SQLite can fail with `disk I/O error` on network-mounted filesystems; run from a local disk or set `DATABASE_URL`.
 - No auth yet — do not deploy publicly before roadmap item 5.
