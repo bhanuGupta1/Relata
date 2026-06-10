@@ -109,10 +109,48 @@ export default function CapturePage() {
           <span className={`mode-tab ${mode === "text" ? "active" : ""}`} onClick={() => setMode("text")}>✏️ Paste a note</span>
           <span className={`mode-tab ${mode === "voice" ? "active" : ""}`} onClick={() => setMode("voice")}>🎙 Voice dump</span>
         </div>
-        <div style={{ marginTop: 14, display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
-          <button onClick={submit} disabled={busy || text.trim().length < 10}>{busy ? "Extracting…" : "Process note"}</button>
-          <span className="kv">🛡 Injection-screened · PII auto-redacted · nothing auto-applied</span>
-        </div>
+
+        {mode === "text" && (
+          <>
+            <textarea value={text} onChange={(e) => setText(e.target.value)}
+              placeholder="e.g. Sarah Chen from Kowhai Digital talked about AI governance, needs help with board reporting…" />
+            <div className="chips">
+              {EXAMPLES.map((ex, i) => (
+                <span key={i} className="chip" onClick={() => setText(ex)}>Try example note {i + 1}</span>
+              ))}
+            </div>
+            <div style={{ marginTop: 14, display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
+              <button onClick={submitText} disabled={busy || text.trim().length < 10}>{busy ? "Extracting…" : "Process note"}</button>
+              <span className="kv">🛡 Injection-screened · PII auto-redacted · nothing auto-applied</span>
+            </div>
+          </>
+        )}
+
+        {mode === "voice" && (
+          <>
+            <div className="recorder">
+              {!recording && !clip && (
+                <button onClick={startRecording} disabled={busy}>● Start recording</button>
+              )}
+              {recording && (
+                <>
+                  <span><span className="rec-dot" /><span className="rec-timer">{fmt(elapsed)}</span></span>
+                  <button className="rec-stop" onClick={stopRecording}>■ Stop</button>
+                </>
+              )}
+              {clip && !recording && (
+                <>
+                  <audio src={clip.url} controls preload="metadata" />
+                  <button onClick={submitVoice} disabled={busy}>{busy ? "Transcribing…" : "Transcribe & process"}</button>
+                  <button className="ghost" onClick={discard} disabled={busy}>Discard</button>
+                </>
+              )}
+            </div>
+            <p className="kv" style={{ marginTop: 12, marginBottom: 0 }}>
+              🛡 Transcribed by Groq Whisper, then the same gates as text: injection-screened · PII auto-redacted · nothing auto-applied
+            </p>
+          </>
+        )}
         {error && <p className="warn">{error}</p>}
       </div>
       {result && (
@@ -121,6 +159,7 @@ export default function CapturePage() {
             <span className="badge kind">extracted by {result.provider}</span>{" "}
             {result.pii_redacted.length > 0 && <span className="badge Low">PII redacted: {result.pii_redacted.join(", ")}</span>}
           </p>
+          {result.transcript && <p className="kv"><b>Transcript:</b> {result.transcript}</p>}
           <p className="kv"><b>Summary:</b> {result.summary}</p>
           <p className="kv">
             <b>{result.inbox_items.filter((i: any) => i.kind === "member_update").length}</b> member updates and{" "}
